@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Review Mode</title>
+  <script src="{{ url_for('static', filename='wgo/wgo.js') }}"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: Arial;
+    }
+
+    #board-container {
+      width: min(90vmin, 90vh);
+      height: min(90vmin, 90vh);
+      margin-top: 24px;
+    }
+
+    #board {
+      width: 100%;
+      height: 100%;
+    }
+
+    .menu-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background-color: #333;
+      padding: 6px 8px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      z-index: 10;
+    }
+
+    .menu-item {
+      color: white;
+      font-size: 14px;
+      padding: 4px 8px;
+      cursor: pointer;
+      border-radius: 4px;
+      margin: 2px 0;
+      transition: background-color 0.2s;
+    }
+
+    .menu-item:hover {
+      background-color: #555;
+    }
+
+    .floating-toolbar {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background-color: #333;
+      color: white;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 20;
+    }
+
+    .toolbar-menu {
+      display: none;
+      flex-direction: column;
+      margin-top: 10px;
+      background-color: #444;
+      border-radius: 6px;
+      padding: 5px 0;
+      position: absolute;
+      right: 0;
+      bottom: 40px;
+      min-width: 80px;
+    }
+
+    .toolbar-item {
+      padding: 6px 12px;
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toolbar-item:hover {
+      background-color: #666;
+    }
+
+    .back-button {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background-color: #333;
+      color: white;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 20;
+      transition: background-color 0.2s;
+    }
+
+    .back-button:hover {
+      background-color: #555;
+    }
+
+    #sgf-controls button {
+      font-size: 16px;
+      margin: 0 1px;
+      padding: 4px 6px;
+    }
+
+    .connect-ai-button {
+      position: absolute;
+      top: 10px;
+      left: 175px;
+      background-color: #007bff;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      z-index: 10;
+      transition: background-color 0.2s;
+    }
+
+    .connect-ai-button:hover {
+      background-color: #0056b3;
+    }
+  </style>
+</head>
+<body>
+  <div class="menu-bar">
+    <div class="menu-item" onclick="toggleMarkMode()">Switch Mode</div>
+    <div class="menu-item" onclick="toggleCoordinates()">Display Coordinates</div>
+    <div class="menu-item" onclick="document.getElementById('sgf-upload').click()">Upload SGF</div>
+    <input type="file" id="sgf-upload" accept=".sgf" style="display: none;" onchange="handleSGFUpload(event)">
+  </div>
+
+  <div class="connect-ai-button" onclick="connectAI()">Connect AI</div>
+
+  <div id="board-container">
+    <div id="board"></div>
+  </div>
+
+  <div id="sgf-controls" style="margin-bottom: 0px; text-align: center;">
+    <button onclick="goToStart()">⏮</button>
+    <button onclick="backward(5)">⏪</button>
+    <button onclick="backward(1)">⏴</button>
+    <button onclick="forward(1)">⏵</button>
+    <button onclick="forward(5)">⏩</button>
+    <button onclick="goToEnd()">⏭</button>
+  </div>
+
+  <div id="variation-controls" style="margin-top: 12px; text-align: center;">
+    <button id="variation-btn" onclick="toggleVariation()" disabled style="opacity: 0.5;">
+      Start Testplay
+    </button>
+    <button id="reset-variation-btn" onclick="resetVariation()" disabled style="margin-left: 8px; opacity: 0.5;">
+      Clear Board
+    </button>
+    <button id="ai-review-btn" onclick="startAIReview()" disabled style="margin-left: 8px; opacity: 0.5;">
+      AI Review
+    </button>
+  </div>
+
+  <div id="ai-review-panel" style="position: absolute; top: 50px; right: 20px; width: 400px; height: 300px; background: white; border-radius: 8px; padding: 10px; display: none;">
+    <canvas id="winrate-chart"></canvas>
+  </div>
+
+  <label>
+    <select id="color" style="display: none">
+      <option value="B">B</option>
+      <option value="W">W</option>
+    </select>
+  </label>
+  <br><br>
+
+  <div class="floating-toolbar" onclick="toggleToolbarMenu(event)">
+    &#9776;
+    <div class="toolbar-menu" id="toolbar-menu">
+      <div class="toolbar-item" onclick="passMoveVariation()">Skip</div>
+    </div>
+  </div>
+
+  <pre id="output" style="margin-top:20px; white-space:pre-wrap;"></pre>
+
+  <script>
+    let moves = [];
+    let moveHistory = [];
+    let koPoint = null;
+
+    let markMode = 1;
+    let moveNumber = 1;
+    let lastMark = null;
+    let labelMarks = [];
+
+    let coordinatesShown = false;
+    let coordinateMarks = [];
+
+    let sgfBreakpointIndex = null;
+
+    let sgfParsedMoves = [];
+    let sgfIndex = 0;
+
+    let gameResult = null;
+    let sgfLoaded = false;
+
+    let variationMode = false;
+    let variationMoves = [];
+    let variationMoveNumber = 1;
+    let variationLastMark = null;
+    let variationLabels = [];
+    let variationIndex = 0;
+    let savedColorBeforeVariation = null;
+    let variationTurn = null;
+
+    let winrateChart = null;
+    
+    const boardContainer = document.getElementById("board-container");
+
+    const board = new WGo.Board(document.getElementById("board"), {
+      width: boardContainer.offsetWidth,
+      section: {
+        top: -0.5,
+        left: -0.5,
+        right: -0.5,
+        bottom: -0.5
+      },
+      stoneHandler: WGo.Board.drawHandlers.NORMAL
+    });
+
+    window.addEventListener("resize", () => {
+      const newWidth = boardContainer.offsetWidth;
+      board.setWidth(newWidth);
+    });
+
+    const boardState = Array.from({ length: 19 }, () => Array(19).fill(null));
+
+    board.addEventListener("click", function (x, y) {
+      if (!sgfLoaded) {
+        alert("⚠️ Please upload sgf first!");
+        return;
+      }
+
+      if (!variationMode) {
+        variationMode = true;
+        variationMoves = [];
+        variationMoveNumber = 1;
+        variationLastMark = null;
+        variationLabels = [];
+        variationIndex = 0;
+
+        savedColorBeforeVariation = document.getElementById("color").value;
+
+        variationTurn = savedColorBeforeVariation;
+
+        document.getElementById("variation-btn").textContent = "Stop Testplay";
+      }
+
+      if (variationMode) {
+        if (boardState[x][y] !== null) {
+          return;
+        }
+
+        if (koPoint && koPoint.x === x && koPoint.y === y) {
+          return;
+        }
+
+        const currentColor = variationTurn;
+        const stoneColor = (currentColor === "B") ? WGo.B : WGo.W;
+
+        boardState[x][y] = currentColor;
+
+        const capturedStones = tryCapture(x, y, currentColor, true);
+
+        const visited = new Set();
+        const hasSelfLiberty = hasLiberty(x, y, currentColor, visited);
+
+        if (!hasSelfLiberty && capturedStones.length === 0) {
+          boardState[x][y] = null;
+          return;
+        }
+
+        if (capturedStones.length === 1) {
+          const [cx, cy] = capturedStones[0];
+          koPoint = { x: cx, y: cy };
+        } else {
+          koPoint = null;
+        }
+
+        board.addObject({ x, y, c: stoneColor });
+
+        for (const [cx, cy] of capturedStones) {
+          removeStoneAt(cx, cy);
+          boardState[cx][cy] = null;
+        }
+
+        if (markMode === 1) {
+          if (variationLastMark) {
+            board.removeObject(variationLastMark);
+            variationLastMark = null;
+          }
+          variationLastMark = {
+            x, y,
+            type: "CR",
+            c: (currentColor === "B") ? "white" : "black"
+          };
+          board.addObject(variationLastMark);
+        } else if (markMode === 2) {
+          const label = {
+            x, y,
+            type: "LB",
+            text: variationMoveNumber.toString(),
+            c: (currentColor === "B") ? "white" : "black"
+          };
+          board.addObject(label);
+          variationLabels.push(label);
+          variationMoveNumber++;
+        }
+
+        variationMoves.push({ x, y, color: currentColor, captured: [...capturedStones] });
+        variationIndex = variationMoves.length;
+
+        variationTurn = (currentColor === "B") ? "W" : "B";
+
+        return;
+      }
+
+      if (boardState[x][y] !== null) {
+        return;
+      }
+
+      if (koPoint && koPoint.x === x && koPoint.y === y) {
+        return;
+      }
+
+      const colorSelect = document.getElementById("color");
+      const currentColor = colorSelect.value;
+      const stoneColor = (currentColor === "B") ? WGo.B : WGo.W;
+
+      boardState[x][y] = currentColor;
+
+      const capturedStones = tryCapture(x, y, currentColor, true);
+      moveHistory.push({
+        x, y,
+        color: currentColor,
+        captured: [...capturedStones]
+      });
+
+      const visited = new Set();
+      const hasSelfLiberty = hasLiberty(x, y, currentColor, visited);
+
+      if (!hasSelfLiberty && capturedStones.length === 0) {
+        boardState[x][y] = null;
+        return;
+      }
+
+      if (capturedStones.length === 1) {
+        const [cx, cy] = capturedStones[0];
+        koPoint = { x: cx, y: cy };
+      } else {
+        koPoint = null;
+      }
+
+      board.addObject({ x, y, c: stoneColor });
+
+      if (sgfBreakpointIndex === null) {
+        sgfBreakpointIndex = sgfIndex;
+      }
+
+      if (markMode === 1 && lastMark) {
+        board.removeObject(lastMark);
+        lastMark = null;
+      }
+
+      if (markMode === 1) {
+        lastMark = {
+          x, y,
+          type: "CR",
+          c: (currentColor === "B") ? "white" : "black"
+        };
+        board.addObject(lastMark);
+      } else if (markMode === 2) {
+        const label = {
+          x, y,
+          type: "LB",
+          text: moveNumber.toString(),
+          c: (currentColor === "B") ? "white" : "black"
+        };
+        board.addObject(label);
+        labelMarks.push(label);
+        moveNumber++;
+      }
+
+      for (const [cx, cy] of capturedStones) {
+        removeStoneAt(cx, cy);
+        boardState[cx][cy] = null;
+      }
+
+      const letters = "ABCDEFGHJKLMNOPQRST";
+      const moveStr = letters[x] + (19 - y);
+      moves.push(moveStr);
+
+      colorSelect.value = (currentColor === "B") ? "W" : "B";
+    });
+
+    function hasLiberty(x, y, color, visited = new Set()) {
+      const key = `${x},${y}`;
+      if (visited.has(key)) return false;
+      visited.add(key);
+
+      const directions = [
+        [0, -1], [0, 1],
+        [-1, 0], [1, 0]
+      ];
+
+      for (const [dx, dy] of directions) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= 19 || ny < 0 || ny >= 19) continue;
+
+        const neighbor = boardState[nx][ny];
+        if (neighbor === null) return true; // 有气
+        if (neighbor === color && hasLiberty(nx, ny, color, visited)) return true;
+      }
+
+      return false;
+    }
+
+    function tryCapture(x, y, currentColor, simulate = false) {
+      const target = (currentColor === "B") ? "W" : "B";
+      const directions = [
+        [0, -1], [0, 1],
+        [-1, 0], [1, 0]
+      ];
+
+      const captured = [];
+
+      for (const [dx, dy] of directions) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= 19 || ny < 0 || ny >= 19) continue;
+        if (boardState[nx][ny] !== target) continue;
+
+        const visited = new Set();
+        if (!hasLiberty(nx, ny, target, visited)) {
+          for (const pos of visited) {
+            const [cx, cy] = pos.split(',').map(Number);
+            captured.push([cx, cy]);
+            if (!simulate) {
+              removeStoneAt(cx, cy);
+              boardState[cx][cy] = null;
+            }
+          }
+        }
+      }
+
+      return captured;
+    }
+
+    function removeStoneAt(x, y) {
+      board.removeObjectsAt(x, y);
+      board.redraw();
+    }
+
+    function undoMove() {
+      if (moveHistory.length === 0) return;
+
+      const last = moveHistory.pop();
+
+      removeStoneAt(last.x, last.y);
+      boardState[last.x][last.y] = null;
+
+      const restoreColor = (last.color === "B") ? "W" : "B";
+      const restoreWGoColor = (restoreColor === "B") ? WGo.B : WGo.W;
+
+      for (const [cx, cy] of last.captured) {
+        board.addObject({ x: cx, y: cy, c: restoreWGoColor });
+        boardState[cx][cy] = restoreColor;
+      }
+
+      moves.pop();
+
+      document.getElementById("color").value = last.color;
+
+      koPoint = null;
+
+      if (markMode === 1) {
+        if (lastMark) {
+          board.removeObject(lastMark);
+          lastMark = null;
+        }
+
+        if (moveHistory.length > 0) {
+          const prevMove = moveHistory[moveHistory.length - 1];
+          lastMark = {
+            x: prevMove.x,
+            y: prevMove.y,
+            type: "CR",
+            c: (prevMove.color === "B") ? "white" : "black"
+          };
+          board.addObject(lastMark);
+        }
+      } else if (markMode === 2) {
+        moveNumber--;
+
+        const removedLabel = labelMarks.pop();
+        if (removedLabel) {
+          board.removeObject(removedLabel);
+        }
+      }
+
+      if (sgfIndex > 0) sgfIndex--;
+
+      if (sgfBreakpointIndex !== null && sgfIndex <= sgfBreakpointIndex) {
+        sgfBreakpointIndex = null;
+      }
+    }
+
+    function undoVariationMove() {
+      if (variationIndex === 0) return;
+      variationIndex--;
+
+      const last = variationMoves[variationIndex];
+      if (last.pass) {
+        variationTurn = last.color;
+        document.getElementById("color").value = last.color;
+        return;
+      }
+      removeStoneAt(last.x, last.y);
+      boardState[last.x][last.y] = null;
+
+      if (last.captured && last.captured.length > 0) {
+        const restoreColor = (last.color === "B") ? "W" : "B";
+        const restoreWGoColor = (restoreColor === "B") ? WGo.B : WGo.W;
+        for (const [cx, cy] of last.captured) {
+          board.addObject({ x: cx, y: cy, c: restoreWGoColor });
+          boardState[cx][cy] = restoreColor;
+        }
+      }
+
+      if (markMode === 1) {
+        if (variationLastMark) {
+          board.removeObject(variationLastMark);
+          variationLastMark = null;
+        }
+        if (variationIndex > 0) {
+          const prevMove = variationMoves[variationIndex - 1];
+          variationLastMark = {
+            x: prevMove.x,
+            y: prevMove.y,
+            type: "CR",
+            c: (prevMove.color === "B") ? "white" : "black"
+          };
+          board.addObject(variationLastMark);
+        }
+      } else if (markMode === 2) {
+        variationMoveNumber--;
+        const removedLabel = variationLabels.pop();
+        if (removedLabel) board.removeObject(removedLabel);
+      }
+
+      document.getElementById("color").value = last.color;
+    }
+
+    function toggleMarkMode() {
+      markMode = (markMode === 1) ? 2 : 1;
+      clearAndRedrawAllMarks();
+    }
+
+    function clearAndRedrawAllMarks() {
+      if (lastMark) {
+        board.removeObject(lastMark);
+        lastMark = null;
+      }
+      for (const label of labelMarks) {
+        board.removeObject(label);
+      }
+      labelMarks = [];
+
+      if (variationLastMark) {
+        board.removeObject(variationLastMark);
+        variationLastMark = null;
+      }
+      for (const vLabel of variationLabels) {
+        board.removeObject(vLabel);
+      }
+      variationLabels = [];
+
+      if (variationMode) {
+        if (markMode === 1 && variationMoves.length > 0) {
+          const lastMove = variationMoves[variationMoves.length - 1];
+          variationLastMark = {
+            x: lastMove.x,
+            y: lastMove.y,
+            type: "CR",
+            c: (lastMove.color === "B") ? "white" : "black"
+          };
+          board.addObject(variationLastMark);
+        } else if (markMode === 2) {
+          variationMoveNumber = 1;
+          for (const mv of variationMoves) {
+            const label = {
+              x: mv.x,
+              y: mv.y,
+              type: "LB",
+              text: variationMoveNumber.toString(),
+              c: (mv.color === "B") ? "white" : "black"
+            };
+            board.addObject(label);
+            variationLabels.push(label);
+            variationMoveNumber++;
+          }
+        }
+        return;
+      }
+
+      if (markMode === 2) {
+        moveNumber = 1;
+        for (let i = 0; i < moveHistory.length; i++) {
+          const move = moveHistory[i];
+          const label = {
+            x: move.x,
+            y: move.y,
+            type: "LB",
+            text: (i + 1).toString(),
+            c: (move.color === "B") ? "white" : "black"
+          };
+          board.addObject(label);
+          labelMarks.push(label);
+        }
+        moveNumber = moveHistory.length + 1;
+      } else if (markMode === 1 && moveHistory.length > 0) {
+        const lastMove = moveHistory[moveHistory.length - 1];
+        lastMark = {
+          x: lastMove.x,
+          y: lastMove.y,
+          type: "CR",
+          c: (lastMove.color === "B") ? "white" : "black"
+        };
+        board.addObject(lastMark);
+      }
+    }
+
+    function toggleToolbarMenu(event) {
+      event.stopPropagation();
+      const menu = document.getElementById("toolbar-menu");
+      menu.style.display = (menu.style.display === "flex") ? "none" : "flex";
+    }
+
+    document.addEventListener("click", () => {
+      const menu = document.getElementById("toolbar-menu");
+      menu.style.display = "none";
+    });
+
+    function passMoveVariation() {
+      if (!variationMode) {
+        return;
+      }
+
+      variationMoves.push({
+        x: null,
+        y: null,
+        color: variationTurn,
+        captured: [],
+        pass: true
+      });
+      variationIndex = variationMoves.length;
+
+      console.log((variationTurn === "B" ? "Black" : "White") + "Skip a move");
+
+      variationTurn = (variationTurn === "B") ? "W" : "B";
+
+      document.getElementById("color").value = variationTurn;
+    }
+
+    var coordinates = {
+      grid: {
+        draw: function(args, board) {
+          var ch, t, xright, xleft, ytop, ybottom;
+
+          this.fillStyle = "rgba(0,0,0,0.7)";
+          this.textBaseline = "middle";
+          this.textAlign = "center";
+          this.font = board.stoneRadius + "px " + (board.font || "");
+
+          xright = board.getX(-0.75);
+          xleft = board.getX(board.size - 0.25);
+          ytop = board.getY(-0.75);
+          ybottom = board.getY(board.size - 0.25);
+
+          for (var i = 0; i < board.size; i++) {
+            ch = i + "A".charCodeAt(0);
+            if (ch >= "I".charCodeAt(0)) ch++;
+
+            t = board.getY(i);
+            this.fillText(board.size - i, xright, t);
+            this.fillText(board.size - i, xleft, t);
+
+            t = board.getX(i);
+            this.fillText(String.fromCharCode(ch), t, ytop);
+            this.fillText(String.fromCharCode(ch), t, ybottom);
+          }
+
+          this.fillStyle = "black";
+        }
+      }
+    };
+
+    function toggleCoordinates() {
+      if (!coordinatesShown) {
+        board.addCustomObject(coordinates);
+      } else {
+        board.removeCustomObject(coordinates);
+      }
+      coordinatesShown = !coordinatesShown;
+    }
+
+    function handleSGFUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+
+      reader.onload = function(e) {
+        const sgfContent = e.target.result;
+
+        try {
+          sgfParsedMoves = [];
+          sgfIndex = 0;
+          sgfBreakpointIndex = null;
+
+          const sgfMoves = sgfContent.match(/;[BW]\[[a-s]{2}\]/gi);
+          if (!sgfMoves) throw new Error("No valid move found");
+
+          for (let i = 0; i < sgfMoves.length; i++) {
+            const move = sgfMoves[i];
+            const color = move[1] === "B" ? "B" : "W";
+            const x = move.charCodeAt(3) - 97;
+            const y = move.charCodeAt(4) - 97;
+
+            sgfParsedMoves.push({ x, y, color });
+          }
+
+          alert("The game record is loaded successfully. Use the mouse wheel to control the move/retract.");
+          sgfLoaded = true;
+
+          const variationBtn = document.getElementById("variation-btn");
+          variationBtn.disabled = false;
+          variationBtn.style.opacity = 1;
+
+          const aiReviewBtn = document.getElementById("ai-review-btn");
+          aiReviewBtn.disabled = false;
+          aiReviewBtn.style.opacity = 1;
+        } catch (err) {
+          console.error("SGF parsing failed：", err);
+          alert("SGF file parsing failed！");
+        }
+      };
+
+      reader.readAsText(file, "utf-8");
+    }
+
+    function redoVariationMove() {
+      if (variationIndex >= variationMoves.length) return;
+
+      const move = variationMoves[variationIndex];
+      if (move.pass) {
+        console.log((move.color === "B" ? "Black" : "White") + "Skip a move");
+        variationIndex++;
+        variationTurn = (move.color === "B") ? "W" : "B";
+        document.getElementById("color").value = variationTurn;
+        return;
+      }
+      const stoneColor = (move.color === "B") ? WGo.B : WGo.W;
+      board.addObject({ x: move.x, y: move.y, c: stoneColor });
+      boardState[move.x][move.y] = move.color;
+
+      if (move.captured && move.captured.length > 0) {
+        for (const [cx, cy] of move.captured) {
+          removeStoneAt(cx, cy);
+          boardState[cx][cy] = null;
+        }
+      }
+
+      if (markMode === 1) {
+        if (variationLastMark) {
+          board.removeObject(variationLastMark);
+          variationLastMark = null;
+        }
+        variationLastMark = {
+          x: move.x,
+          y: move.y,
+          type: "CR",
+          c: (move.color === "B") ? "white" : "black"
+        };
+        board.addObject(variationLastMark);
+      } else if (markMode === 2) {
+        const label = {
+          x: move.x,
+          y: move.y,
+          type: "LB",
+          text: variationMoveNumber.toString(),
+          c: (move.color === "B") ? "white" : "black"
+        };
+        board.addObject(label);
+        variationLabels.push(label);
+        variationMoveNumber++;
+      }
+
+      variationIndex++;
+      document.getElementById("color").value = (move.color === "B") ? "W" : "B";
+    }
+
+    document.addEventListener("wheel", function(event) {
+      if (variationMode) {
+        if (event.deltaY > 0) {
+          undoVariationMove();
+        } else {
+          redoVariationMove();
+        }
+      } else {
+        if (event.deltaY > 0) {
+          undoMove();
+        } else {
+          playNextMove();
+        }
+      }
+    });
+
+    function playNextMove() {
+      if (sgfIndex >= sgfParsedMoves.length) return;
+
+      if (sgfBreakpointIndex !== null && sgfIndex >= sgfBreakpointIndex) {
+        console.warn("SGF 播放已被中断，自由落子后不可继续播放");
+        return;
+      }
+
+      const move = sgfParsedMoves[sgfIndex];
+      const { x, y, color } = move;
+
+      if (boardState[x][y] !== null) {
+        console.warn("该位置已有棋子，跳过");
+        sgfIndex++;
+        return;
+      }
+
+      const opponent = (color === "B") ? "W" : "B";
+
+      boardState[x][y] = color;
+
+      const captured = tryCapture(x, y, color, false);
+
+      const visited = new Set();
+      const hasLibertySelf = hasLiberty(x, y, color, visited);
+      if (!hasLibertySelf) {
+        for (const pos of visited) {
+          const [sx, sy] = pos.split(',').map(Number);
+          captured.push([sx, sy]);
+          removeStoneAt(sx, sy);
+          boardState[sx][sy] = null;
+        }
+      }
+
+      const wgoColor = (color === "B") ? WGo.B : WGo.W;
+      board.addObject({ x, y, c: wgoColor });
+
+      boardState[x][y] = color;
+      moveHistory.push({ x, y, color, captured });
+
+      if (markMode === 1) {
+        if (lastMark) board.removeObject(lastMark);
+        lastMark = {
+          x, y,
+          type: "CR",
+          c: (color === "B") ? "white" : "black"
+        };
+        board.addObject(lastMark);
+      } else if (markMode === 2) {
+        const label = {
+          x, y,
+          type: "LB",
+          text: (moveNumber).toString(),
+          c: (color === "B") ? "white" : "black"
+        };
+        board.addObject(label);
+        labelMarks.push(label);
+        moveNumber++;
+      }
+
+      document.getElementById("color").value = (color === "B") ? "W" : "B";
+      sgfIndex++;
+    }
+
+    function toSgfCoord(x, y) {
+      return String.fromCharCode(97 + x) + String.fromCharCode(97 + y);
+    }
+
+    function generateSGF() {
+      const today = new Date().toISOString().slice(0, 10);
+
+      const headerParts = [
+        "(;",
+        "GM[1]",           
+        "FF[4]",           
+        "CA[UTF-8]",       
+        "AP[GoBoardUI:1]", 
+        "KM[7.5]",         
+        "SZ[19]",          
+        `DT[${today}]`     
+      ];
+      
+      if (gameResult) {
+        headerParts.push(`RE[${gameResult}]`);
+      }
+
+      const header = headerParts.join("");
+
+      let sequence = "";
+      for (const mv of moveHistory) {
+        const color = mv.color === "B" ? "B" : "W";
+        sequence += `;${color}[${toSgfCoord(mv.x, mv.y)}]`;
+      }
+
+      return header + sequence + ")";
+    }
+
+    function toggleVariation() {
+      const btn = document.getElementById("variation-btn");
+      const resetBtn = document.getElementById("reset-variation-btn");
+
+      if (!variationMode) {
+        variationMode = true;
+        variationMoves = [];
+        variationMoveNumber = 1;
+        variationLastMark = null;
+        variationLabels = [];
+        variationIndex = 0;
+
+        savedColorBeforeVariation = document.getElementById("color").value;
+        variationTurn = savedColorBeforeVariation;
+        
+        btn.textContent = "Stop Testplay";
+
+        resetBtn.disabled = false;
+        resetBtn.style.opacity = 1;
+      } else {
+        for (const move of variationMoves) {
+          if (move.pass) continue;
+          removeStoneAt(move.x, move.y);
+          boardState[move.x][move.y] = null;
+        }
+        for (const label of variationLabels) {
+          board.removeObject(label);
+        }
+        variationLabels = [];
+        if (variationLastMark) {
+          board.removeObject(variationLastMark);
+          variationLastMark = null;
+        }
+
+        variationMode = false;
+        btn.textContent = "Start Testplay";
+
+        if (savedColorBeforeVariation) {
+          document.getElementById("color").value = savedColorBeforeVariation;
+          savedColorBeforeVariation = null;
+        }
+
+        variationTurn = null;
+        clearAndRedrawAllMarks();
+
+        resetBtn.disabled = true;
+        resetBtn.style.opacity = 0.5;
+      }
+    }
+
+    function resetVariation() {
+      if (!variationMode) return;
+
+      for (const move of variationMoves) {
+        if (move.pass) continue;
+        removeStoneAt(move.x, move.y);
+        boardState[move.x][move.y] = null;
+      }
+
+      for (const label of variationLabels) {
+        board.removeObject(label);
+      }
+      variationLabels = [];
+
+      if (variationLastMark) {
+        board.removeObject(variationLastMark);
+        variationLastMark = null;
+      }
+
+      variationMoves = [];
+      variationMoveNumber = 1;
+      variationIndex = 0;
+      variationTurn = savedColorBeforeVariation;
+    }
+
+    function goToStart() {
+      if (variationMode) {
+        while (variationIndex > 0) {
+          undoVariationMove();
+        }
+      } else {
+        while (moveHistory.length > 0) {
+          undoMove();
+        }
+      }
+    }
+
+    function goToEnd() {
+      if (variationMode) {
+        while (variationIndex < variationMoves.length) {
+          redoVariationMove();
+        }
+      } else {
+        while (sgfIndex < sgfParsedMoves.length) {
+          playNextMove();
+        }
+      }
+    }
+
+    function backward(n) {
+      if (variationMode) {
+        for (let i = 0; i < n; i++) {
+          undoVariationMove();
+        }
+      } else {
+        for (let i = 0; i < n; i++) {
+          undoMove();
+        }
+      }
+    }
+
+    function forward(n) {
+      if (variationMode) {
+        for (let i = 0; i < n; i++) {
+          redoVariationMove();
+        }
+      } else {
+        for (let i = 0; i < n; i++) {
+          playNextMove();
+        }
+      }
+    }
+
+    function connectAI() {
+      fetch("/connect_ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.status === "ok") {
+          alert("✅ " + data.msg);
+          document.querySelector(".connect-ai-button").innerText = "AI Connect";
+          document.querySelector(".connect-ai-button").style.backgroundColor = "#28a745";
+        } else {
+          alert("❌ Connection failed: " + (data.error || "Unknown error"));
+        }
+      })
+      .catch(err => {
+        alert("⚠️ Request failed: " + err);
+      });
+    }
+
+    function startAIReview() {
+      if (!sgfParsedMoves || sgfParsedMoves.length === 0) {
+        alert("Please upload sgf first!");
+        return;
+      }
+
+      const moves = sgfParsedMoves.map(mv => {
+        const letters = "ABCDEFGHJKLMNOPQRST";
+        return { color: mv.color, move: letters[mv.x] + (19 - mv.y) };
+      });
+
+      document.getElementById("ai-review-panel").style.display = "block";
+
+      fetch("/ai_review_init", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ moves, currentIndex: sgfIndex })
+      }).then(() => {
+        const evtSource = new EventSource("/ai_review_stream");
+        const ctx = document.getElementById("winrate-chart").getContext("2d");
+
+        if (winrateChart) winrateChart.destroy();
+        winrateChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: [],
+            datasets: [
+              { label: "Black Win Rate", data: [], borderColor: "blue", yAxisID: "y" },
+              { label: "Difference", data: [], borderColor: "orange", yAxisID: "y1" }
+            ]
+          },
+          options: {
+            animation: false,
+            scales: {
+              y: { min: 0, max: 100 },
+              y1: { type: "linear", position: "right" }
+            }
+          }
+        });
+
+        evtSource.onmessage = function (e) {
+          const [step, wr, score, isCurrent] = e.data.split(",");
+          const winrate = parseFloat(wr) * 100;
+          const lead = parseFloat(score);
+
+          winrateChart.data.labels.push(step);
+          winrateChart.data.datasets[0].data.push(winrate);
+          winrateChart.data.datasets[1].data.push(lead);
+
+          if (parseInt(isCurrent) === 1) {
+            const point = winrateChart.data.datasets[0].data.length - 1;
+            winrateChart.data.datasets[0].pointBackgroundColor = winrateChart.data.datasets[0].pointBackgroundColor || [];
+            winrateChart.data.datasets[0].pointBackgroundColor[point] = "red";
+          }
+
+          winrateChart.update();
+        };
+
+        evtSource.onerror = function () {
+          console.log("SSE Connection close");
+          evtSource.close();
+        };
+      });
+    }
+
+    function goHome() {
+      window.location.href = "/";
+    }
+  </script>
+
+  <div class="back-button" onclick="goHome()">&#8592;</div>
+</body>
+</html>

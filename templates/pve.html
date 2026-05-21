@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>PVE Mode</title>
+  <script src="{{ url_for('static', filename='wgo/wgo.js') }}"></script>
+  <style>
+    html, body {
+      height: 100%;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: Arial;
+    }
+
+    #board-container {
+      width: min(90vmin, 90vh);
+      height: min(90vmin, 90vh);
+    }
+
+    #board {
+      width: 100%;
+      height: 100%;
+    }
+
+    .menu-bar {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background-color: #333;
+      padding: 6px 8px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      z-index: 10;
+    }
+
+    .menu-item {
+      color: white;
+      font-size: 14px;
+      padding: 4px 8px;
+      cursor: pointer;
+      border-radius: 4px;
+      margin: 2px 0;
+      transition: background-color 0.2s;
+    }
+
+    .menu-item:hover {
+      background-color: #555;
+    }
+
+    .floating-toolbar {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background-color: #333;
+      color: white;
+      padding: 10px;
+      border-radius: 6px;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 20;
+    }
+
+    .toolbar-menu {
+      display: none;
+      flex-direction: column;
+      margin-top: 10px;
+      background-color: #444;
+      border-radius: 6px;
+      padding: 5px 0;
+      position: absolute;
+      right: 0;
+      bottom: 40px;
+      min-width: 80px;
+    }
+
+    .toolbar-item {
+      padding: 6px 12px;
+      color: white;
+      font-size: 14px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .toolbar-item:hover {
+      background-color: #666;
+    }
+
+    .back-button {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background-color: #333;
+      color: white;
+      padding: 10px 14px;
+      border-radius: 6px;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 20;
+      transition: background-color 0.2s;
+    }
+
+    .back-button:hover {
+      background-color: #555;
+    }
+
+    .start-button {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      background-color: #28a745;
+      color: white;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      z-index: 20;
+      transition: background-color 0.2s;
+    }
+
+    .start-button:hover {
+      background-color: #218838;
+    }
+
+    .start-button:disabled {
+      background-color: #aaa;
+      cursor: not-allowed;
+    }
+
+    .info-panel {
+      position: fixed;
+      top: 60px;
+      right: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #f8f8f8;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+      width: 500px;
+      text-align: center;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+      height: 160px;
+      overflow: hidden;
+    }
+
+    .info-panel .player {
+      flex: 1;
+      margin: 0 15px;
+    }
+
+    .info-panel h3 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .main-time {
+      font-size: 28px;
+      font-weight: bold;
+      margin: 6px 0;
+    }
+
+    .byo-yomi {
+      font-size: 14px;
+      color: #555;
+      margin: 0;
+    }
+
+    .settings {
+      flex: 0.8;
+      font-size: 14px;
+      margin: 0 10px;
+    }
+
+    .modal {
+      display: none;
+      position: fixed;
+      z-index: 1000;
+      left: 0; top: 0;
+      width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5);
+      justify-content: center;
+      align-items: center;
+    }
+
+    .modal-content {
+      background: white;
+      padding: 20px 30px;
+      border-radius: 10px;
+      width: 400px;
+      text-align: left;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+
+    .modal-content h2 {
+      margin-top: 0;
+      text-align: center;
+    }
+
+    .option {
+      margin: 12px 0;
+      font-size: 16px;
+    }
+
+    .modal-content button {
+      margin-top: 15px;
+      margin-right: 10px;
+      padding: 8px 14px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .modal-content button:first-of-type {
+      background: #28a745;
+      color: white;
+    }
+
+    .modal-content button:last-of-type {
+      background: #ccc;
+    }
+
+    .connect-ai-button {
+      position: absolute;
+      top: 10px;
+      left: 175px;
+      background-color: #007bff;
+      color: white;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      z-index: 10;
+      transition: background-color 0.2s;
+    }
+
+    .connect-ai-button:hover {
+      background-color: #0056b3;
+    }
+  </style>
+</head>
+<body>
+  <div class="menu-bar">
+    <div class="menu-item" onclick="toggleMarkMode()">Switch Mode</div>
+    <div class="menu-item" onclick="toggleCoordinates()">Display Coordinates</div>
+    <div class="menu-item" onclick="saveSGF()">Save SGF</div>
+  </div>
+
+  <div class="connect-ai-button" onclick="connectAI()">Connect AI</div>
+
+  <div id="board-container">
+    <div id="board"></div>
+  </div>
+
+  <button class="start-button" id="start-button" onclick="openModal()" disabled>
+    Apply For A Game
+  </button>
+
+  <div class="info-panel" id="info-panel">
+    <div class="player white">
+      <h3>White</h3>
+      <p class="main-time">--:--</p>
+      <p class="byo-yomi">Countdown: --</p>
+    </div>
+    <div class="settings">
+      <h4>Game Settings</h4>
+      <p>Not Started</p>
+    </div>
+    <div class="player black">
+      <h3>Black</h3>
+      <p class="main-time">--:--</p>
+      <p class="byo-yomi">Countdown: --</p>
+    </div>
+  </div>
+
+  <div id="game-setup-modal" class="modal">
+    <div class="modal-content">
+      <h2>Please select the game rules</h2>
+      <div class="option">
+        <input type="radio" id="ultra-fast" name="rule" value="ultra-fast">
+        <label for="ultra-fast">30 minutes per side, 3 times 30-second countdowns</label>
+      </div>
+      <div class="option">
+        <input type="radio" id="fast" name="rule" value="fast">
+        <label for="fast">60 minutes per side, 3 times 60-second countdowns</label>
+      </div>
+      <div class="option">
+        <input type="radio" id="slow" name="rule" value="slow">
+        <label for="slow">120 minutes per side, 5 times 60-second countdowns</label>
+      </div>
+      <div class="option">
+        <input type="radio" id="unlimited" name="rule" value="unlimited">
+        <label for="unlimited">Unlimited - unlimited time for both player</label>
+      </div>
+
+      <div class="option">
+        <label>Choose the player：</label><br>
+        <input type="radio" id="play-black" name="color" value="B" checked>
+        <label for="play-black">Black</label>
+        <input type="radio" id="play-white" name="color" value="W">
+        <label for="play-white">White</label>
+      </div>
+
+      <button onclick="startGame()">Start</button>
+      <button onclick="closeModal()">Cancel</button>
+    </div>
+  </div>
+
+  <label>
+    <select id="color" style="display: none">
+      <option value="B">B</option>
+      <option value="W">W</option>
+    </select>
+  </label>
+
+  <div class="floating-toolbar" onclick="toggleToolbarMenu(event)">
+    &#9776;
+    <div class="toolbar-menu" id="toolbar-menu">
+      <div class="toolbar-item" onclick="passMove()">Skip</div>
+      <div class="toolbar-item" onclick="resign()">Resign</div>
+      <div class="toolbar-item" onclick="setResult()">Judgment</div>
+    </div>
+  </div>
+
+  <script>
+    let moves = [];
+    let moveHistory = [];
+    let koPoint = null;
+
+    let markMode = 1;
+    let moveNumber = 1;
+    let lastMark = null;
+    let labelMarks = [];
+
+    let coordinatesShown = false;
+    let gameStarted = false;
+
+    let timers = {
+      B: { main: 0, byo: 0, byoCount: 0, inByo: false },
+      W: { main: 0, byo: 0, byoCount: 0, inByo: false }
+    };
+
+    let currentPlayer = "B";
+    let timerInterval = null;
+
+    let gameOver = false;
+
+    let gameResult = null;
+
+    const boardContainer = document.getElementById("board-container");
+    const board = new WGo.Board(document.getElementById("board"), {
+      width: boardContainer.offsetWidth,
+      section: { top: -0.5, left: -0.5, right: -0.5, bottom: -0.5 },
+      stoneHandler: WGo.Board.drawHandlers.NORMAL
+    });
+
+    window.addEventListener("resize", () => {
+      const newWidth = boardContainer.offsetWidth;
+      board.setWidth(newWidth);
+    });
+
+    const boardState = Array.from({ length: 19 }, () => Array(19).fill(null));
+
+    function placeMove(x, y, color, isAI=false) {
+      if (boardState[x][y] !== null) return;
+
+      const stoneColor = (color === "B") ? WGo.B : WGo.W;
+      boardState[x][y] = color;
+
+      const capturedStones = tryCapture(x, y, color, true);
+      moveHistory.push({ x, y, color, captured: [...capturedStones] });
+
+      board.addObject({ x, y, c: stoneColor });
+
+      if (markMode === 1 && lastMark) {
+        board.removeObject(lastMark);
+        lastMark = null;
+      }
+      if (markMode === 1) {
+        lastMark = { x, y, type: "CR", c: (color === "B") ? "white" : "black" };
+        board.addObject(lastMark);
+      }
+
+      for (const [cx, cy] of capturedStones) {
+        removeStoneAt(cx, cy);
+        boardState[cx][cy] = null;
+      }
+
+      stopTimer();
+      currentPlayer = (color === "B") ? "W" : "B";
+      startTimer();
+
+      if (!isAI && color === window.playerColor) {
+        sendMoveToAI(x, y, color);
+      }
+    }
+
+    board.addEventListener("click", function (x, y) {
+      if (!gameStarted) {
+        return;
+      }
+      if (gameOver) {
+        return;
+      }
+      if (currentPlayer !== window.playerColor) {
+        return;
+      }
+
+      placeMove(x, y, window.playerColor, false);
+    });
+
+    function hasLiberty(x, y, color, visited = new Set()) {
+      const key = `${x},${y}`;
+      if (visited.has(key)) return false;
+      visited.add(key);
+      const directions = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      for (const [dx, dy] of directions) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= 19 || ny < 0 || ny >= 19) continue;
+        const neighbor = boardState[nx][ny];
+        if (neighbor === null) return true;
+        if (neighbor === color && hasLiberty(nx, ny, color, visited)) return true;
+      }
+      return false;
+    }
+
+    function tryCapture(x, y, currentColor, simulate = false) {
+      const target = (currentColor === "B") ? "W" : "B";
+      const directions = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+      const captured = [];
+      for (const [dx, dy] of directions) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || nx >= 19 || ny < 0 || ny >= 19) continue;
+        if (boardState[nx][ny] !== target) continue;
+        const visited = new Set();
+        if (!hasLiberty(nx, ny, target, visited)) {
+          for (const pos of visited) {
+            const [cx, cy] = pos.split(',').map(Number);
+            captured.push([cx, cy]);
+            if (!simulate) {
+              removeStoneAt(cx, cy);
+              boardState[cx][cy] = null;
+            }
+          }
+        }
+      }
+      return captured;
+    }
+
+    function removeStoneAt(x, y) {
+      board.removeObjectsAt(x, y);
+      board.redraw();
+    }
+
+    function toggleMarkMode() {
+      markMode = (markMode === 1) ? 2 : 1;
+      clearAndRedrawAllMarks();
+    }
+
+    function clearAndRedrawAllMarks() {
+      if (lastMark) {
+        board.removeObject(lastMark);
+        lastMark = null;
+      }
+      for (const label of labelMarks) {
+        board.removeObject(label);
+      }
+      labelMarks = [];
+      board.obj_list = board.obj_list.filter(obj => !(obj.type === "CR" || obj.type === "LB"));
+      board.redraw();
+      if (markMode === 2) {
+        moveNumber = 1;
+        for (let i = 0; i < moveHistory.length; i++) {
+          const move = moveHistory[i];
+          const label = { x: move.x, y: move.y, type: "LB", text: (i + 1).toString(), c: (move.color === "B") ? "white" : "black" };
+          board.addObject(label);
+          labelMarks.push(label);
+        }
+        moveNumber = moveHistory.length + 1;
+      } else if (markMode === 1 && moveHistory.length > 0) {
+        const lastMove = moveHistory[moveHistory.length - 1];
+        lastMark = { x: lastMove.x, y: lastMove.y, type: "CR", c: (lastMove.color === "B") ? "white" : "black" };
+        board.addObject(lastMark);
+      }
+    }
+
+    function toggleToolbarMenu(event) {
+      event.stopPropagation();
+      const menu = document.getElementById("toolbar-menu");
+      menu.style.display = (menu.style.display === "flex") ? "none" : "flex";
+    }
+
+    document.addEventListener("click", () => {
+      const menu = document.getElementById("toolbar-menu");
+      menu.style.display = "none";
+    });
+
+    function passMove() {
+      if (!gameStarted) {
+        return;
+      }
+
+      if (currentPlayer !== window.playerColor) {
+        return;
+      }
+
+      stopTimer();
+
+      currentPlayer = (currentPlayer === "B") ? "W" : "B";
+
+      startTimer();
+    }
+
+    var coordinates = {
+      grid: {
+        draw: function(args, board) {
+          var ch, t, xright, xleft, ytop, ybottom;
+          this.fillStyle = "rgba(0,0,0,0.7)";
+          this.textBaseline = "middle";
+          this.textAlign = "center";
+          this.font = board.stoneRadius + "px " + (board.font || "");
+          xright = board.getX(-0.75);
+          xleft = board.getX(board.size - 0.25);
+          ytop = board.getY(-0.75);
+          ybottom = board.getY(board.size - 0.25);
+          for (var i = 0; i < board.size; i++) {
+            ch = i + "A".charCodeAt(0);
+            if (ch >= "I".charCodeAt(0)) ch++;
+            t = board.getY(i);
+            this.fillText(board.size - i, xright, t);
+            this.fillText(board.size - i, xleft, t);
+            t = board.getX(i);
+            this.fillText(String.fromCharCode(ch), t, ytop);
+            this.fillText(String.fromCharCode(ch), t, ybottom);
+          }
+          this.fillStyle = "black";
+        }
+      }
+    };
+
+    function toggleCoordinates() {
+      if (!coordinatesShown) {
+        board.addCustomObject(coordinates);
+      } else {
+        board.removeCustomObject(coordinates);
+      }
+      coordinatesShown = !coordinatesShown;
+    }
+
+    function toSgfCoord(x, y) {
+      return String.fromCharCode(97 + x) + String.fromCharCode(97 + y);
+    }
+
+    function generateSGF() {
+      const today = new Date().toISOString().slice(0, 10);
+      const headerParts = [
+        "(;",
+        "GM[1]",
+        "FF[4]",
+        "CA[UTF-8]",
+        "AP[GoBoardUI:1]",
+        "KM[7.5]",
+        "SZ[19]",
+        `DT[${today}]`
+      ];
+
+      if (gameResult) {
+        headerParts.push(`RE[${gameResult}]`);
+      }
+
+      const header = headerParts.join("");
+      let sequence = "";
+      for (const mv of moveHistory) {
+        const color = mv.color === "B" ? "B" : "W";
+        sequence += `;${color}[${toSgfCoord(mv.x, mv.y)}]`;
+      }
+      return header + sequence + ")";
+    }
+
+    function saveSGF() {
+      if (!gameOver) {
+        return;
+      }
+
+      const sgf = generateSGF();
+      const blob = new Blob([sgf], { type: "application/x-go-sgf;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `pvp-${new Date().toISOString().replace(/[:.]/g, "-")}.sgf`;
+      document.body.appendChild(a);
+      a.click();
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }
+
+    function goHome() {
+      window.location.href = "/";
+    }
+
+    function openModal() {
+      document.getElementById("game-setup-modal").style.display = "flex";
+    }
+
+    function closeModal() {
+      document.getElementById("game-setup-modal").style.display = "none";
+    }
+
+    function startGame() {
+      const selected = document.querySelector("input[name='rule']:checked");
+      if (!selected) {
+        return;
+      }
+
+      const colorChoice = document.querySelector("input[name='color']:checked").value;
+
+      let settings;
+      if (selected.value === "ultra-fast") {
+        settings = { main: 30*60, byo: 30, byoCount: 3, text: "30 min + 30 sec × 3" };
+      } else if (selected.value === "fast") {
+        settings = { main: 60*60, byo: 60, byoCount: 3, text: "1 hr + 1 min × 3" };
+      } else if (selected.value === "slow") {
+        settings = { main: 120*60, byo: 60, byoCount: 5, text: "2 hr  + 1 min × 5" };
+      } else if (selected.value === "unlimited") {
+        settings = { main: Infinity, byo: 0, byoCount: 0, text: "Unlimited" };
+      }
+
+      let playerColor, aiColor;
+      if (colorChoice === "B") {
+        playerColor = "B";
+        aiColor = "W";
+        document.querySelector(".black h3").innerText = "Black(Player)";
+        document.querySelector(".white h3").innerText = "White(AI)";
+      } else {
+        playerColor = "W";
+        aiColor = "B";
+        document.querySelector(".white h3").innerText = "White(Player)";
+        document.querySelector(".black h3").innerText = "Black(AI)";
+      }
+
+      window.playerColor = playerColor;
+      window.aiColor = aiColor;
+
+      fetch("/start_game", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ player_color: playerColor })
+      })
+      .then(res => res.json())
+      .then(data => {
+        if (data.status === "ok") {
+          console.log("The board has been initialized");
+          if (data.ai_first_move) {
+            placeStoneFromAI(data.ai_first_move, data.ai_color);
+          }
+        } else {
+          alert("❌ Backend error：" + (data.error || "Unknown error"));
+        }
+      })
+      .catch(err => {
+        alert("⚠️ Request failed: " + err);
+      });
+
+      document.querySelector(".settings p").innerText = settings.text;
+      document.querySelector(".white .main-time").innerText = formatTime(settings.main);
+      document.querySelector(".black .main-time").innerText = formatTime(settings.main);
+      document.querySelector(".white .byo-yomi").innerText = "Countdown: " + settings.byoCount;
+      document.querySelector(".black .byo-yomi").innerText = "Countdown: " + settings.byoCount;
+
+      window.gameSettings = settings;
+
+      gameStarted = true;
+
+      closeModal();
+
+      document.getElementById("start-button").style.display = "none";
+
+      timers.B.main = settings.main;
+      timers.B.byo = settings.byo;
+      timers.B.byoCount = settings.byoCount;
+      timers.B.inByo = false;
+
+      timers.W.main = settings.main;
+      timers.W.byo = settings.byo;
+      timers.W.byoCount = settings.byoCount;
+      timers.W.inByo = false;
+
+      currentPlayer = "B";
+      startTimer();
+    }
+
+    function formatTime(sec) {
+      let m = Math.floor(sec/60).toString().padStart(2,"0");
+      let s = (sec%60).toString().padStart(2,"0");
+      return `${m}:${s}`;
+    }
+
+    function startTimer() {
+      if (window.gameSettings.text === "Unlimited") {
+        updateDisplay();
+        return;
+      }
+
+      if (timerInterval) clearInterval(timerInterval);
+
+      timerInterval = setInterval(() => {
+        let player = timers[currentPlayer];
+
+        if (player.main > 0) {
+          player.main--;
+        } else {
+          if (!player.inByo) {
+            player.inByo = true;
+            player.byo = window.gameSettings.byo;
+          }
+          player.byo--;
+
+          if (player.byo <= 0) {
+            player.byoCount--;
+            if (player.byoCount <= 0) {
+              clearInterval(timerInterval);
+              alert((currentPlayer === "B" ? "Black" : "White") + "Timeout!");
+              return;
+            }
+            player.byo = window.gameSettings.byo;
+          }
+        }
+
+        updateDisplay();
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+    }
+
+    function updateDisplay() {
+      if (timers.W.main === Infinity) {
+        document.querySelector(".white .main-time").innerText = "∞";
+      } else if (!timers.W.inByo) {
+        document.querySelector(".white .main-time").innerText = formatTime(timers.W.main);
+      } else {
+        document.querySelector(".white .main-time").innerText = formatTime(timers.W.byo);
+      }
+      document.querySelector(".white .byo-yomi").innerText = "Countdown: " + timers.W.byoCount;
+
+      if (timers.B.main === Infinity) {
+        document.querySelector(".black .main-time").innerText = "∞";
+      } else if (!timers.B.inByo) {
+        document.querySelector(".black .main-time").innerText = formatTime(timers.B.main);
+      } else {
+        document.querySelector(".black .main-time").innerText = formatTime(timers.B.byo);
+      }
+      document.querySelector(".black .byo-yomi").innerText = "Countdown: " + timers.B.byoCount;
+    }
+
+
+    function resign() {
+      if (!gameStarted || gameOver) {
+        return;
+      }
+
+      if (currentPlayer !== window.playerColor) {
+        return;
+      }
+
+      stopTimer();
+      gameOver = true;
+
+      let result;
+      let blackTitle = "black (" + (window.playerColor === "B" ? "Player" : "AI") + ")";
+      let whiteTitle = "White (" + (window.playerColor === "W" ? "Player" : "AI") + ")";
+
+      if (currentPlayer === "B") {
+        result = "W+R";
+        document.querySelector(".white h3").innerText = whiteTitle + "，Win";
+        document.querySelector(".black h3").innerText = blackTitle + "，Lose";
+        gameResult = "W+R";
+      } else {
+        result = "B+R";
+        document.querySelector(".black h3").innerText = blackTitle + "，Win";
+        document.querySelector(".white h3").innerText = whiteTitle + "，Lose";
+        gameResult = "B+R";
+      }
+
+      let oldResult = document.getElementById("game-result");
+      if (oldResult) oldResult.remove();
+
+      let resultDisplay = document.createElement("div");
+      resultDisplay.id = "game-result";
+      resultDisplay.style.fontSize = "18px";
+      resultDisplay.style.fontWeight = "bold";
+      resultDisplay.style.marginBottom = "6px";
+      resultDisplay.innerText = result;
+
+      let settingsBox = document.querySelector(".settings");
+      settingsBox.insertBefore(resultDisplay, settingsBox.querySelector("p"));
+
+      if (currentPlayer === "B") {
+        gameResult = "W+R";
+      } else {
+        gameResult = "B+R";
+      }
+
+      alert(result);
+    }
+
+    function setResult() {
+      if (!gameStarted || gameOver) {
+        return;
+      }
+
+      const winner = prompt("Please enter the winner (B=Black, W=White):", "B");
+      if (!winner || (winner !== "B" && winner !== "W")) {
+        alert("Input error, please enter B or W");
+        return;
+      }
+
+      const numStr = prompt("Please enter winning points:", "0.75");
+      const num = parseFloat(numStr);
+      if (isNaN(num) || num <= 0) {
+        alert("Input error, must be a number greater than 0！");
+        return;
+      }
+
+      stopTimer();
+      gameOver = true;
+
+      let result;
+      let blackTitle = "Black (" + (window.playerColor === "B" ? "Player" : "AI") + ")";
+      let whiteTitle = "White (" + (window.playerColor === "W" ? "Player" : "AI") + ")";
+
+      if (winner === "B") {
+        result = `B+${num}`;
+        document.querySelector(".black h3").innerText = blackTitle + "，Win";
+        document.querySelector(".white h3").innerText = whiteTitle + "，Lose";
+        gameResult = `B+${num}`;
+      } else {
+        result = `W+${num}`;
+        document.querySelector(".white h3").innerText = whiteTitle + "，Win";
+        document.querySelector(".black h3").innerText = blackTitle + "，Lose";
+        gameResult = `W+${num}`;
+      }
+
+      let oldResult = document.getElementById("game-result");
+      if (oldResult) oldResult.remove();
+
+      let resultDisplay = document.createElement("div");
+      resultDisplay.id = "game-result";
+      resultDisplay.style.fontSize = "18px";
+      resultDisplay.style.fontWeight = "bold";
+      resultDisplay.style.marginBottom = "6px";
+      resultDisplay.innerText = result;
+
+      let settingsBox = document.querySelector(".settings");
+      settingsBox.insertBefore(resultDisplay, settingsBox.querySelector("p"));
+
+      if (winner === "B") {
+        gameResult = `B+${num}`;
+      } else {
+        gameResult = `W+${num}`;
+      }
+
+      alert(result);
+    }
+
+    function connectAI() {
+      fetch("/connect_ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.status === "ok") {
+          alert("✅ " + data.msg);
+          document.querySelector(".connect-ai-button").innerText = "AI Connect";
+          document.querySelector(".connect-ai-button").style.backgroundColor = "#28a745"; // 绿色
+          document.getElementById("start-button").disabled = false;
+        } else {
+          alert("❌ Connection failed: " + (data.error || "Unknown error"));
+        }
+      })
+      .catch(err => {
+        alert("⚠️ Request failed: " + err);
+      });
+    }
+
+    async function sendMoveToAI(x, y, color) {
+      const gtpMove = toGtpCoord(x, y);
+
+      const res = await fetch("/ai_move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ color: color, move: gtpMove })
+      });
+
+      const data = await res.json();
+      if (data.ai_move) {
+        placeStoneFromAI(data.ai_move, data.ai_color);
+      }
+
+      console.log("AI return:", data);
+    }
+
+    function toGtpCoord(x, y) {
+      const letters = "ABCDEFGHJKLMNOPQRST";
+      return letters[x] + (19 - y);
+    }
+
+    function placeStoneFromAI(gtpMove, color) {
+      if (gtpMove.toLowerCase() === "resign") {
+        stopTimer();
+        gameOver = true;
+
+        let playerSide = window.playerColor === "B" ? "Black (Player)" : "White (Player)";
+        let aiSide = window.aiColor === "B" ? "Black (AI)" : "White (AI)";
+
+        let result;
+        if (window.aiColor === "B") {
+          result = "W+R";
+          document.querySelector(".white h3").innerText = playerSide + "，Win";
+          document.querySelector(".black h3").innerText = aiSide + "，Lose";
+          gameResult = "W+R";
+        } else {
+          result = "B+R";
+          document.querySelector(".black h3").innerText = playerSide + "，Win";
+          document.querySelector(".white h3").innerText = aiSide + "，Lose";
+          gameResult = "B+R";
+        }
+
+        let oldResult = document.getElementById("game-result");
+        if (oldResult) oldResult.remove();
+
+        let resultDisplay = document.createElement("div");
+        resultDisplay.id = "game-result";
+        resultDisplay.style.fontSize = "18px";
+        resultDisplay.style.fontWeight = "bold";
+        resultDisplay.style.marginBottom = "6px";
+        resultDisplay.innerText = result;
+
+        let settingsBox = document.querySelector(".settings");
+        settingsBox.insertBefore(resultDisplay, settingsBox.querySelector("p"));
+
+        alert(result);
+        return;
+      }
+
+      if (gtpMove.toLowerCase() === "pass") {
+        alert("AI skip a move");
+        stopTimer();
+        currentPlayer = (color === "B") ? "W" : "B";
+        startTimer();
+        return;
+      }
+
+      const letters = "ABCDEFGHJKLMNOPQRST";
+      const col = letters.indexOf(gtpMove[0]);
+      const row = 19 - parseInt(gtpMove.slice(1));
+
+      placeMove(col, row, color, true);
+      console.log("AI return:", gtpMove, "Parsed as:", col, row);
+    }
+  </script>
+  <div class="back-button" onclick="goHome()">&#8592;</div>
+</body>
+</html>

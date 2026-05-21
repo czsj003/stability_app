@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Go AI System Main Interface</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background-color: #f0f0f0;
+      margin: 0;
+      padding: 0;
+    }
+
+    h1 {
+      margin-top: 60px;
+      font-size: 36px;
+    }
+
+    .menu {
+      margin-top: 50px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .menu button {
+      width: 240px;
+      padding: 14px 24px;
+      font-size: 20px;
+      cursor: pointer;
+      border: none;
+      border-radius: 8px;
+      background-color: #333;
+      color: white;
+      transition: background-color 0.25s;
+    }
+
+    .menu button:hover {
+      background-color: #555;
+    }
+
+    footer {
+      margin-top: 100px;
+      font-size: 14px;
+      color: #aaa;
+    }
+  </style>
+</head>
+<body>
+  <h1>Go Artificial Intelligence Research System</h1>
+
+  <div class="menu">
+    <button onclick="window.location.href='/index'">📘 Show-Off Mode</button>
+    <button onclick="window.location.href='/pvp'">👥 PVP Mode</button>
+    <button onclick="window.location.href='/pve'">🤖 PVE Mode</button>
+    <button onclick="window.location.href='/eve'">🤖 vs 🤖 EVE Mode</button>
+    <button onclick="window.location.href='/review'">🧩 Review Mode</button>
+  </div>
+
+  <footer>
+    &copy; 2025 Go Research Project - Main Interface
+  </footer>
+</body>
+</html>
